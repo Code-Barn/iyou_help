@@ -1,0 +1,53 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <title>{% block title %}iyou_help{% endblock %}</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          colors: {
+            blue: {
+              600: '#2563eb',
+              500: '#3b82f6',
+              400: '#60a5fa',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  {% include "includes/_tailwind_safe_init.html" %}
+
+  {% block extra_head %}{% endblock %}
+</head>
+<body class="bg-neutral-950 text-neutral-100 min-h-screen flex flex-col font-mono antialiased">
+
+  <!-- Layer 0: Ecosystem Bar — OIDC signature bridge -->
+  {% include "includes/_ecosystem_bar.html" %}
+
+  <!-- Layer 1: Standard Header -->
+  {% include "includes/_standard_header.html" %}
+
+  <!-- Layer 2: Page Content — offset for combined height of Layer 0 + Layer 1 -->
+  <main class="flex-1 pt-[7.5rem] pb-8">
+    {% block content %}{% endblock %}
+  </main>
+
+  <footer class="border-t border-neutral-800 py-6 text-center text-xs text-neutral-500 font-mono">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <p>&copy; 2026 iyou_help &mdash; help.iyou.me</p>
+    </div>
+  </footer>
+
+  {% block extra_js %}{% endblock %}
+</body>
+</html>

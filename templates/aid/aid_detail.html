@@ -1,0 +1,214 @@
+{% extends "base/base.html" %}
+
+{% block title %}{{ aid_request.title }}{% endblock %}
+
+{% block content %}
+<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+  <a href="{% url 'aid:aid_list' %}" class="inline-block text-blue-400 hover:text-blue-300 text-sm mb-6 transition-colors duration-150">&larr; back to aid</a>
+
+  <div class="bg-neutral-900 border border-neutral-800 rounded-lg p-6 shadow-sm mb-8">
+    <h1 class="text-2xl font-bold font-mono text-neutral-100 mb-2">{{ aid_request.title }}</h1>
+
+    {% if aid_request.status == "open" %}
+      <span class="inline-block px-2 py-0.5 text-xs font-semibold rounded border border-blue-500 text-blue-400">open</span>
+    {% elif aid_request.status == "in_progress" %}
+      <span class="inline-block px-2 py-0.5 text-xs font-semibold rounded border border-amber-500 text-amber-400">in_progress</span>
+    {% elif aid_request.status == "fulfilled" %}
+      <span class="inline-block px-2 py-0.5 text-xs font-semibold rounded border border-neutral-600 text-neutral-400">fulfilled</span>
+    {% elif aid_request.status == "expired" %}
+      <span class="inline-block px-2 py-0.5 text-xs font-semibold rounded border border-red-500 text-red-400">expired</span>
+    {% endif %}
+
+    <hr class="border-neutral-800 my-4">
+
+    <p class="text-neutral-300">{{ aid_request.description }}</p>
+
+    <div class="flex items-center gap-4 mt-4 text-xs">
+      <span class="text-neutral-400">
+        scope: <code class="bg-neutral-800 px-1.5 py-0.5 rounded">{{ aid_request.geographic_scope }}</code>
+      </span>
+      <span class="text-neutral-400">
+        created: {{ aid_request.created_at|timesince }} ago
+      </span>
+    </div>
+    
+    {% if aid_request.status == "OPEN" and user.is_authenticated %}
+    <div class="mt-4 flex gap-3">
+      <button onclick="syncToHomeEnclave('{{ aid_request.id }}')"
+              class="bg-blue-600 hover:bg-blue-500 text-white text-sm font-bold px-4 py-2 rounded transition-colors duration-150 shadow-sm">
+        🔄 Sync to Local Enclave
+      </button>
+      <button onclick="claimRequest('{{ aid_request.id }}')"
+              class="bg-green-600 hover:bg-green-500 text-white text-sm font-bold px-4 py-2 rounded transition-colors duration-150 shadow-sm">
+        ✋ Claim This Request
+      </button>
+    </div>
+    {% endif %}
+  </div>
+
+  <h2 class="text-lg font-bold font-mono text-neutral-100 mb-4">Commitments ({{ commitments|length }})</h2>
+
+  {% for c in commitments %}
+  <div class="bg-neutral-900 border border-neutral-800 rounded-lg p-4 shadow-sm mb-3">
+    <p class="text-neutral-300">
+      <code class="bg-neutral-800 px-1.5 py-0.5 rounded text-sm">{{ c.fulfillment_did }}</code>
+      &mdash; {{ c.activated_at|timesince }} ago
+    </p>
+    {% if c.chat_room_jid %}
+      <div id="converse-container-{{ forloop.counter }}" class="mt-3 h-96 w-full bg-neutral-800 rounded border border-neutral-700"></div>
+      <script>
+        document.addEventListener('DOMContentLoaded', function() {
+          initConverseChat('{{ c.chat_room_jid }}', 'converse-container</script>-{{ forloop.counter }}');
+        });
+      </script>
+    {% endif %}
+  </div>
+  {% empty %}
+  <p class="text-neutral-400">no commitments yet.</p>
+  {% endfor %}
+</div>
+  <div id="sync-notification" class="fixed bottom-4 right-4 bg-green-600 text-white px-4 py-2 rounded shadow-lg transition-opacity duration-300 opacity-0 pointer-events-none">
+    ✅ Ledger Synced to Enclave
+  </div>
+
+  <script>
+    // Sync to Home Enclave via WebSocket
+    function syncToHomeEnclave(requestId) </script>{
+      const notification = document.getElementById('sync-notification');
+      
+      // Show loading state
+      notification.textContent = '🔄 Syncing to enclave...';
+      notification.className = 'fixed bottom-4 right-4 bg-blue-600 text-white px-4 py-2 rounded shadow-lg transition-opacity duration-300 opacity-100';
+      
+      // Fetch unsigned payload
+      fetch(`/aid/${requestId}/sync/`)
+        .then(response => response.json())
+        .then(payload => {
+          // Try WebSocket to home.iyou.me:9001 first
+          const wsUrl = 'wss://home.iyou.me:9001/';
+          const fallbackWsUrl = 'ws://127.0.0.1:9001/';
+          
+          let ws;
+          
+          // Try primary endpoint
+          try {
+            ws = new WebSocket(wsUrl);
+          } catch (e) {
+            // Fallback to loopback
+            ws = new WebSocket(fallbackWsUrl);
+          }
+          
+          ws.onopen = function() {
+            ws.send(JSON.stringify({
+              action: 'sign_event',
+              payload: payload
+            }));
+          };
+          
+          ws.onmessage = function(event) {
+            const data = JSON.parse(event.data);
+            if (data.success) {
+              notification.textContent = '✅ Ledger Synced to Enclave';
+              notification.className = 'fixed bottom-4 right-4 bg-green-600 text-white px-4 py-2 rounded shadow-lg transition-opacity duration-300 opacity-100';
+              
+              // Hide after 3 seconds
+              setTimeout(() => {
+                notification.className = notification.className.replace('opacity-100', 'opacity-0');
+              }, 3000);
+            }
+          };
+          
+          ws.onerror = function(error) {
+            notification.textContent = '⚠️ Enclave unavailable (offline)';
+            notification.className = 'fixed bottom-4 right-4 bg-amber-600 text-white px-4 py-2 rounded shadow-lg transition-opacity duration-300 opacity-100';
+            
+            setTimeout(() => {
+              notification.className = notification.className.replace('opacity-100', 'opacity-0');
+            }, 3000);
+          };
+        })
+        .catch(error => {
+          notification.textContent = '❌ Sync failed: ' + error.message;
+          notification.className = 'fixed bottom-4 right-4 bg-red-600 text-white px-4 py-2 rounded shadow-lg transition-opacity duration-300 opacity-100';
+          
+          setTimeout(() => {
+            notification.className = notification.className.replace('opacity-100', 'opacity-0');
+          }, 3000);
+        });
+    }
+    
+    // Claim request handler
+    function claimRequest(requestId) {
+      const notification = document.getElementById('sync-notification');
+      
+      notification.textContent = '🤝 Claiming request...';
+      notification.className = 'fixed bottom-4 right-4 bg-blue-600 text-white px-4 py-2 rounded shadow-lg transition-opacity duration-300 opacity-100';
+      
+      fetch(`/aid/${requestId}/claim/`, {
+        method: 'POST',
+        headers: {
+          'X-CSRFToken': '{{ csrf_token }}',
+          'Content-Type': 'application/json'
+        },
+        credentials: 'same-origin'
+      })
+      .then(response => response.json())
+      .then(data => {
+        if (data.success) {
+          notification.textContent = '🎉 Request claimed! Chat room: ' + data.room_jid;
+          notification.className = 'fixed bottom-4 right-4 bg-green-600 text-white px-4 py-2 rounded shadow-lg transition-opacity duration-300 opacity-100';
+          
+          // Reload page to show commitment
+          setTimeout(() => {
+            window.location.reload();
+          }, 2000);
+        } else {
+          notification.textContent = '❌ Claim failed: ' + (data.error || 'Unknown error');
+          notification.className = 'fixed bottom-4 right-4 bg-red-600 text-white px-4 py-2 rounded shadow-lg transition-opacity duration-300 opacity-100';
+        }
+        
+        setTimeout(() => {
+          notification.className = notification.className.replace('opacity-100', 'opacity-0');
+        }, 3000);
+      })
+      .catch(error => {
+        notification.textContent = '❌ Claim failed: ' + error.message;
+        notification.className = 'fixed bottom-4 right-4 bg-red-600 text-white px-4 py-2 rounded shadow-lg transition-opacity duration-300 opacity-100';
+        
+        setTimeout(() => {
+          notification.className = notification.className.replace('opacity-100', 'opacity-0');
+        }, 3000);
+      });
+    }
+    
+    // Initialize Converse.js chat
+    function initConverseChat(roomJid, containerId) {
+      if (window.converseInitialized) return;
+      window.converseInitialized = true;
+      
+      // Load Converse.js dynamically
+      const script = document.createElement('script');
+      script.src = 'https://cdn.conversejs.org/dist/converse.min.js';
+      script.onload = function() {
+        converse.initialize({
+          bosh_service_url: 'https://conversejs.org/http-bind/',
+          show_controlbox_by_default: false,
+          auto_join_rooms: [roomJid],
+          auto_login: false,
+          allow_logout: false,
+          allow_registration: false,
+          allow_contact_requests: false,
+          hide_muc_server: true,
+          view_mode: 'overlayed',
+          singleton: true,
+          auto_list_rooms: false,
+          auto_subscribe: false,
+          message_carbons: true,
+          omemo_default: true,
+          authentication: 'login'
+        });
+      };
+      document.head.appendChild(script);
+    }
+  </script>
+{% endblock %}

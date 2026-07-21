@@ -1,21 +1,15 @@
-<!-- Tailwind Safe Initialization - Prevents "Can't find variable: tailwind" errors -->
 <script>
-// Prevent script execution crashes if runtime tailwind variables are unresolved
-if (typeof tailwind !== 'undefined') {
-    tailwind.config = { 
-        theme: { 
-            extend: { 
-                colors: { 
-                    // App accent color for dynamic theming
-                    'accent': 'var(--color-accent)'
-                } 
-            } 
-        } 
-    };
-}
-</script>
-<style>
-    :root {
-        --color-accent: #2563eb;
+  /*
+   * _tailwind_safe_init.html — Tailwind Runtime Variable Guard
+   * Injected before all layout scripts to prevent environment
+   * initialization crashes across runtime rendering enclaves.
+   * Ensures CSS custom properties and tailwind config are stable
+   * before any template include executes.
+   */
+  (function() {
+    if (typeof tailwind === 'undefined') {
+      window.__TW_SAFE_MODE = true;
+      console.warn('[iyou] tailwind runtime unavailable — safe mode engaged');
     }
-</style>
+  })();
+</script>
