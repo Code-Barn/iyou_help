@@ -2,19 +2,19 @@
 # Using uv for fast, reproducible Python dependency management
 
 # Builder stage
-FROM python:3.12-slim as builder
+FROM python:3.12-slim AS builder
 
 WORKDIR /app
 
 # Copy dependency files
-COPY pyproject.toml uv.lock ./
+COPY pyproject.toml uv.lock README.md ./
 
 # Install uv and dependencies
 RUN pip install uv && \
-    uv pip install --system
+    uv pip install --system --editable .
 
 # Runtime stage
-FROM python:3.12-slim
+FROM python:3.12-slim AS runtime
 
 WORKDIR /app
 
